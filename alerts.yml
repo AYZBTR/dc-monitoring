@@ -1,0 +1,31 @@
+groups:
+  - name: datacenter
+    rules:
+      - alert: HighTemperature
+        expr: ipmi_temperature_celsius > 70
+        for: 30s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.node }} is at {{ $value }}°C"
+      - alert: DiskFailed
+        expr: sim_disk_health == 0
+        for: 10s
+        labels:
+          severity: critical
+        annotations:
+          summary: "Disk {{ $labels.disk }} failed on {{ $labels.node }}"
+      - alert: HighCPU
+        expr: sim_cpu_usage_percent > 90
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "{{ $labels.node }} CPU at {{ $value }}%"
+      - alert: TargetDown
+        expr: up == 0
+        for: 20s
+        labels:
+          severity: critical
+        annotations:
+          summary: "{{ $labels.job }} is unreachable"
