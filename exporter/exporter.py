@@ -23,7 +23,10 @@ while True:
         hot = (n, "overheat") in f
         temp.labels(n).set(random.uniform(38, 45) + (40 if hot else 0))
         fan.labels(n).set(random.uniform(9000, 10000) if hot else random.uniform(5000, 6000))
-        cpu.labels(n).set(min(100, random.uniform(10, 60) + (45 if (n, "cpu_spike") in f else 0)))
+        if (n, "cpu_spike") in f:
+            cpu.labels(n).set(random.uniform(93, 99))
+        else:
+            cpu.labels(n).set(random.uniform(10, 60))
         for d in ("sda", "sdb"):
             failed = (n, "disk_fail") in f and d == "sdb"
             disk.labels(n, d).set(0 if failed else 1)
