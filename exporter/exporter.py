@@ -9,8 +9,11 @@ disk = Gauge("sim_disk_health", "1=healthy 0=failed", ["node", "disk"])
 
 def faults():
     try:
-        return {tuple(l.split()) for l in open("/faults/faults.txt") if l.strip()}
-    except FileNotFoundError:
+        with open("/faults/faults.txt", "rb") as fh:
+            text = fh.read().decode("utf-8", errors="ignore")
+        text = text.replace("\x00", "").replace("\ufeff", "")
+        return {tuple(l.split()) for l in text.splitlines() if l.strip()}
+    except Exception:
         return set()
 
 start_http_server(8000)

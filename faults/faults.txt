@@ -1,0 +1,3 @@
+node03 overheat
+node02 disk_fail
+node01 cpu_spike
