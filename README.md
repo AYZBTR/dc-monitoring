@@ -219,15 +219,36 @@ one at 3,400 W loses it.
 
 ## Screenshots
 
-### Healthy
-![Healthy dashboard](docs/dashboard-healthy.png)
+One incident, start to finish.
 
-### Incident (overheat, disk failure, CPU spike)
+### 1. Incident: overheat, disk failure and CPU spike
+
+node03 is above 70 °C with its fans at 9,500 rpm, node01's CPU is pegged, and
+node02 has lost a disk.
+
 ![Incident dashboard](docs/dashboard-incident.png)
 
-### Alerts firing
+### 2. Power redundancy lost
+
+Two nodes spike to about 1,200 W each and the rack passes what a single feed
+can carry. Nothing is down and every per-server panel still looks survivable,
+but losing either PDU would now black out all four nodes.
+
+![Rack power redundancy lost](docs/dashboard-power-redundancy-lost.png)
+
+### 3. Alerts firing
+
+Five alerts across both rule groups, with TargetDown correctly inactive.
+
 ![Alerts firing in Prometheus](docs/alerts-firing.png)
 ![Alertmanager](docs/alertmanager.png)
+
+### 4. Recovery
+
+Faults cleared. Rack draw falls back under the single-feed limit, node03 cools
+and its fans spin down, and every alert resolves.
+
+![Recovery after clearing faults](docs/dashboard-recovery.png)
 
 ## Runbooks
 
