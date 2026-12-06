@@ -79,3 +79,66 @@ node or its exporter may be down.
 3. If the host is down, follow the hardware troubleshooting procedure.
 
 **Confirm resolved:** the target shows UP and the alert returns to Inactive.
+## RackPowerWarning (warning)
+
+**Meaning:** total draw for the rack has stayed above 70% of what a *single*
+power feed can carry, for 2 minutes. The rack is still fully redundant, but
+the headroom that keeps it redundant is running out.
+
+**Check**
+1. Open the "Rack power draw vs single-feed capacity" panel and confirm the
+   rise is sustained rather than a brief spike.
+2. Look at per-node draw to see whether one node is responsible or whether
+   the whole rack has crept up.
+3. Check whether hardware was added to this rack recently. A rack that was
+   fine last week and is not fine now usually gained something.
+4. Cross-check the figure against the PDU's own metering. If they disagree,
+   trust the PDU and investigate the sensor.
+
+**Fix**
+1. Do not install anything further in this rack until the figure is understood.
+2. If one node is responsible, treat it as a runaway load and investigate it
+   the same way as HighCPU.
+3. If the whole rack has grown legitimately, hand the numbers to capacity
+   management so the next install goes to a different rack.
+4. If the rack is expected to keep growing, start the conversation about a
+   larger feed now rather than after it trips.
+
+**Confirm resolved:** draw stays below 70% of one feed for 5 minutes and the
+alert returns to Inactive.
+
+## RackPowerRedundancyLost (critical)
+
+**Meaning:** the rack now draws more than one feed can carry. Nothing is down
+and no customer notices anything, which is exactly what makes this dangerous.
+
+Every chassis is fed from both PDUs. If feed A fails, feed B inherits the
+entire load instantly. While total draw stays inside one feed's usable
+capacity that transfer is survivable. Past that point it is not: the survivor
+overloads, its breaker trips, and the **whole rack goes down**.
+
+So this alert does not mean something has broken. It means the protection has
+quietly stopped working, and the rack is now one breaker away from a full
+outage.
+
+**Check**
+1. Confirm the total on the dashboard and against the PDU metering on both
+   feeds.
+2. Check that both feeds are actually live. If one has already failed, this
+   is an emergency rather than a warning.
+3. Identify the largest consumers and anything installed recently.
+4. Check whether a batch job, rebuild or stress test is inflating the figure
+   temporarily.
+
+**Fix**
+1. **Block all planned power work on this rack.** A PDU swap or breaker test
+   would now cause an outage. Tell whoever schedules maintenance.
+2. Shed load: power down non-critical or idle equipment to get back under the
+   limit.
+3. If the load is legitimate, move equipment to a rack with spare capacity, or
+   escalate to facilities for a larger feed.
+4. Record what pushed it over, so the same mistake is not repeated in the next
+   rack.
+
+**Confirm resolved:** draw stays below one feed's usable capacity for
+5 minutes, the alert returns to Inactive, and planned power work can resume.

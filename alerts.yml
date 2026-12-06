@@ -7,7 +7,9 @@ groups:
         labels:
           severity: critical
         annotations:
-          summary: "{{ $labels.node }} is at {{ $value }}°C"
+          summary: "{{ $labels.node }} is at {{ $value | printf \"%.1f\" }}°C"
+          runbook: "docs/runbooks.md#hightemperature-critical"
+
       - alert: DiskFailed
         expr: sim_disk_health == 0
         for: 10s
@@ -15,13 +17,17 @@ groups:
           severity: critical
         annotations:
           summary: "Disk {{ $labels.disk }} failed on {{ $labels.node }}"
+          runbook: "docs/runbooks.md#diskfailed-critical"
+
       - alert: HighCPU
         expr: sim_cpu_usage_percent > 90
         for: 1m
         labels:
           severity: warning
         annotations:
-          summary: "{{ $labels.node }} CPU at {{ $value }}%"
+          summary: "{{ $labels.node }} CPU at {{ $value | printf \"%.0f\" }}%"
+          runbook: "docs/runbooks.md#highcpu-warning"
+
       - alert: TargetDown
         expr: up == 0
         for: 20s
@@ -29,3 +35,45 @@ groups:
           severity: critical
         annotations:
           summary: "{{ $labels.job }} is unreachable"
+          runbook: "docs/runbooks.md#targetdown-critical"
+
+  - name: capacity
+    rules:
+      # Approaching the limit of a single feed. Still redundant, but the
+      # headroom that keeps it redundant is running out.
+      - alert: RackPowerWarning
+        expr: >-
+          sum by (rack) (ipmi_dcmi_power_consumption_watts)
+          > on (rack) (max by (rack) (rack_feed_usable_watts) * 0.70)
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: >-
+            Rack {{ $labels.rack }} drawing {{ $value | printf "%.0f" }} W,
+            above 70% of one feed
+          description: >-
+            Still within a single feed's capacity, so redundancy holds, but
+            there is little headroom left. Check with capacity management
+            before adding hardware to this rack.
+          runbook: "docs/runbooks.md#rackpowerwarning-warning"
+
+      # The rack now draws more than ONE feed can carry. Both feeds are
+      # live so nothing is down, but the A/B design no longer protects it:
+      # losing either feed would overload the survivor and drop the rack.
+      - alert: RackPowerRedundancyLost
+        expr: >-
+          sum by (rack) (ipmi_dcmi_power_consumption_watts)
+          > on (rack) max by (rack) (rack_feed_usable_watts)
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: >-
+            Rack {{ $labels.rack }} at {{ $value | printf "%.0f" }} W exceeds
+            one feed - power redundancy lost
+          description: >-
+            Load is above what a single feed can carry. Nothing is down while
+            both feeds are healthy, but a feed failure or a PDU swap would now
+            take the whole rack offline. Shed load or move equipment.
+          runbook: "docs/runbooks.md#rackpowerredundancylost-critical"

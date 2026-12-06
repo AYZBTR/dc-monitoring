@@ -10,6 +10,9 @@ services:
     ports: ["9093:9093"]
     volumes:
       - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml
+      # Webhook URLs live here, not in the config, so nothing secret is
+      # committed. The folder is gitignored apart from the example file.
+      - ./secrets:/etc/alertmanager/secrets:ro
   grafana:
     image: grafana/grafana
     ports: ["3000:3000"]

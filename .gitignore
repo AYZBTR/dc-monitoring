@@ -1,0 +1,9 @@
+# Webhook URLs are secrets: keep the real one out of git, ship the example.
+secrets/*
+!secrets/*.example
+!secrets/README.md
+
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

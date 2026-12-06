@@ -1,4 +1,54 @@
+# Alertmanager routing for the lab.
+#
+# Alerts are grouped per rack and node so a single overheating server
+# produces one notification rather than one per scrape, and criticals are
+# escalated faster and repeated more often than warnings.
+#
+# Delivery to Discord is opt-in. See "Sending alerts somewhere" in the
+# README: create secrets/discord_webhook_url, then point the critical
+# route below at the "discord" receiver.
+
 route:
   receiver: default
+  group_by: ["alertname", "rack", "node"]
+  group_wait: 30s
+  group_interval: 5m
+  repeat_interval: 4h
+
+  routes:
+    # Critical: hardware is failing or redundancy is gone. Notify quickly
+    # and keep reminding until someone acts.
+    - matchers:
+        - severity = "critical"
+      receiver: default # change to "discord" once the webhook file exists
+      group_wait: 10s
+      repeat_interval: 1h
+
+    # Warning: worth knowing about, not worth waking anyone for.
+    - matchers:
+        - severity = "warning"
+      receiver: default
+      repeat_interval: 12h
+
+# An alert that resolves itself should say so, otherwise the channel fills
+# with problems that no longer exist.
 receivers:
   - name: default
+
+  - name: discord
+    discord_configs:
+      - webhook_url_file: /etc/alertmanager/secrets/discord_webhook_url
+        send_resolved: true
+        title: "[{{ .Status | toUpper }}] {{ .CommonLabels.alertname }}"
+        message: >-
+          {{ range .Alerts }}{{ .Annotations.summary }}
+          {{ end }}
+
+# Do not notify about a high-CPU warning on a node that is already in a
+# critical state: the critical alert is the one that matters.
+inhibit_rules:
+  - source_matchers:
+      - severity = "critical"
+    target_matchers:
+      - severity = "warning"
+    equal: ["node"]

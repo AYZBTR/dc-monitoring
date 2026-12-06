@@ -1,0 +1,138 @@
+# Unit tests for the alerting rules.
+#
+#   promtool test rules tests/alert-rules.test.yml
+#
+# One feed is 230 V x 16 A = 3680 W, usable at 80% = 2944 W.
+# RackPowerWarning fires above 70% of that (2060.8 W).
+# RackPowerRedundancyLost fires above 2944 W.
+
+rule_files:
+  - ../alerts.yml
+
+evaluation_interval: 1m
+
+tests:
+  # ---------------------------------------------------------------- idle --
+  - interval: 1m
+    name: rack within a single feed, nothing should fire
+    input_series:
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node01"}'
+        values: "400x10"
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node02"}'
+        values: "400x10"
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node03"}'
+        values: "400x10"
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node04"}'
+        values: "400x10"
+      - series: 'rack_feed_usable_watts{rack="A01",job="mock-ipmi"}'
+        values: "2944x10"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RackPowerWarning
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: RackPowerRedundancyLost
+        exp_alerts: []
+
+  # ------------------------------------------------- one node spiking -----
+  - interval: 1m
+    name: 2500 W is past 70% of a feed but still inside it
+    input_series:
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node01"}'
+        values: "1300x10"
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node02"}'
+        values: "400x10"
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node03"}'
+        values: "400x10"
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node04"}'
+        values: "400x10"
+      - series: 'rack_feed_usable_watts{rack="A01",job="mock-ipmi"}'
+        values: "2944x10"
+    alert_rule_test:
+      # still pending one minute in, because the rule waits 2m
+      - eval_time: 1m
+        alertname: RackPowerWarning
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: RackPowerWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rack: A01
+            exp_annotations:
+              description: "Still within a single feed's capacity, so redundancy holds, but there is little headroom left. Check with capacity management before adding hardware to this rack."
+              runbook: "docs/runbooks.md#rackpowerwarning-warning"
+              summary: "Rack A01 drawing 2500 W, above 70% of one feed"
+      # redundancy is intact: one feed can still carry 2500 W
+      - eval_time: 5m
+        alertname: RackPowerRedundancyLost
+        exp_alerts: []
+
+  # ------------------------------------------- two nodes spiking ----------
+  - interval: 1m
+    name: 3400 W exceeds one feed, so redundancy is gone
+    input_series:
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node01"}'
+        values: "1300x10"
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node02"}'
+        values: "1300x10"
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node03"}'
+        values: "400x10"
+      - series: 'ipmi_dcmi_power_consumption_watts{rack="A01",node="node04"}'
+        values: "400x10"
+      - series: 'rack_feed_usable_watts{rack="A01",job="mock-ipmi"}'
+        values: "2944x10"
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: RackPowerRedundancyLost
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              rack: A01
+            exp_annotations:
+              description: "Load is above what a single feed can carry. Nothing is down while both feeds are healthy, but a feed failure or a PDU swap would now take the whole rack offline. Shed load or move equipment."
+              runbook: "docs/runbooks.md#rackpowerredundancylost-critical"
+              summary: "Rack A01 at 3400 W exceeds one feed - power redundancy lost"
+      # the warning is firing too, which is correct: it is also true
+      - eval_time: 5m
+        alertname: RackPowerWarning
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              rack: A01
+            exp_annotations:
+              description: "Still within a single feed's capacity, so redundancy holds, but there is little headroom left. Check with capacity management before adding hardware to this rack."
+              runbook: "docs/runbooks.md#rackpowerwarning-warning"
+              summary: "Rack A01 drawing 3400 W, above 70% of one feed"
+
+  # ------------------------------------------------ the original alerts ---
+  - interval: 1m
+    name: temperature and disk alerts still behave
+    input_series:
+      - series: 'ipmi_temperature_celsius{node="node03"}'
+        values: "42 42 85 85 85 85"
+      - series: 'sim_disk_health{node="node02",disk="sdb"}'
+        values: "1 1 0 0 0 0"
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: HighTemperature
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: HighTemperature
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              node: node03
+            exp_annotations:
+              runbook: "docs/runbooks.md#hightemperature-critical"
+              summary: "node03 is at 85.0°C"
+      - eval_time: 5m
+        alertname: DiskFailed
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              node: node02
+              disk: sdb
+            exp_annotations:
+              runbook: "docs/runbooks.md#diskfailed-critical"
+              summary: "Disk sdb failed on node02"
